@@ -295,9 +295,14 @@ def update_memory(
 
     # 1. Trích dữ kiện bền từ Khay ví thành viên (phân biệt rõ "Mức cọc quy định" với "Số dư đầu phiên")
     if _is_wallet_view(text, refs):
-        m_recv = _RECEIVER_LABELED_RE.search(text) or _RECEIVER_FALLBACK_RE.search(text)
+        # Tách chữ nút Copy / Sao chép dính liền sau thẻ <span> trong innerText thật của Chromium (vd. "TK-THUVIEN-01Copy")
+        wallet_text = re.sub(r"(?:Copy|Sao\s+chép)\b", " ", text)
+        m_recv = _RECEIVER_LABELED_RE.search(wallet_text) or _RECEIVER_FALLBACK_RE.search(wallet_text)
         if m_recv:
             recv_val = m_recv.group(1).strip().upper()
+            recv_exact = m_recv.group(0).strip()
+            if normalize_dom_text(recv_exact) not in normalize_dom_text(text):
+                recv_exact = recv_val
             _put_verified(
                 memory,
                 "wallet_receiver",
@@ -305,15 +310,18 @@ def update_memory(
                 durability="durable",
                 channel="dom_text",
                 step=step,
-                exact_text=m_recv.group(0).strip(),
+                exact_text=recv_exact,
                 status="verified_active",
             )
             memory["wallet_receiver"] = recv_val
 
-        m_dep = _DEPOSIT_RE.search(text)
+        m_dep = _DEPOSIT_RE.search(wallet_text)
         if m_dep:
             dep_digits = re.sub(r"\D", "", m_dep.group(1))
             if dep_digits:
+                dep_exact = m_dep.group(0).strip()
+                if normalize_dom_text(dep_exact) not in normalize_dom_text(text):
+                    dep_exact = m_dep.group(1).strip()
                 _put_verified(
                     memory,
                     "deposit_amount",
@@ -321,7 +329,7 @@ def update_memory(
                     durability="durable",
                     channel="dom_text",
                     step=step,
-                    exact_text=m_dep.group(0).strip(),
+                    exact_text=dep_exact,
                     status="verified_active",
                 )
                 memory["deposit_amount"] = dep_digits
