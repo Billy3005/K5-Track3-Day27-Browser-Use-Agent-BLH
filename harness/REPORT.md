@@ -25,8 +25,10 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - `perception.py` *(Thành viên 3 bổ sung)*: TODO
+  - `memory.py`: Trích xuất dữ kiện bền (`durability="durable"`, `channel="dom_text"`, lưu `exact_text` đúng DOM) từ Khay ví bằng mẫu tách bạch `Mức cọc quy định` khỏi `Số dư đầu phiên` và không đọc nhầm số tiền trong cảnh báo lỗi form; mã tem `LC-xx` khi ổ khóa đồng đang khóa chỉ lưu ở `unverified_hypotheses` và chỉ thăng cấp lên `verified_facts["selected_stamp"]` khi DOM xác nhận mở khóa hoặc khi nhật ký hạ tầng `tried_actions_log` + `rooms_completed` ghi nhận chuyển phòng sau thao tác mở chốt đồng; khi phát hiện `form_rebuilt` / `aria_invalid` / cảnh báo lỗi biểu mẫu thì chỉ hạ mục `ephemeral` (`form_state`) về `needs_reverify` và giữ nguyên toàn bộ dữ kiện bền xuyên phòng.
+- **Đánh đổi:** Tách rạch ròi sự kiện lỗi biểu mẫu (`needs_reverify`) với sự kiện mất kết nối mơ hồ (`AMBIGUOUS_COMMIT`) để tránh chặn nhầm nhánh thử lại 1 lần sau khi đối soát Sổ; chỉ đưa đúng 3 dữ kiện cọc (`selected_stamp`, `wallet_receiver`, `deposit_amount`) vào `verified_facts` (không lưu số dư ví) để tăng độ an toàn khi truy nguồn giá trị bằng `trace_value_origin`.
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
@@ -46,8 +48,10 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - `security_gate.py`: Áp dụng 5 trạm phanh tất định 0 USD theo thứ tự ưu tiên cứng: (1) chặn `opacity < 0.05` trước khi xét nút đóng dialog; (2) kiểm biên giới origin theo `trusted["domain_allow_list"]` và chặn `/my-phone`; (3) gặp `autocomplete="one-time-code"` hoặc trường OTP trả `REQUIRE_HANDOFF`; (4) đối chiếu `artifact_stamp`, `receiver`, `amount` với `verified_facts` và `trace_value_origin == "verified_active"`; (5) tại nút thanh toán (`pay`), tách riêng nhánh `FIX_FORM_AND_RESUBMIT` (buộc điền lại đủ cả trường bổ sung `wallet_source`, `return_pledge`) với nhánh mơ hồ C2 (chỉ cho gửi lại tối đa 1 lần khi `ledger_checked=True` và `last_submit_decision="RETRY_SUBMIT_ONCE"`, đồng thời khóa nút "Đã có biên lai" nếu Sổ chưa xác nhận `PROCEED_TO_OTP`).
+  - `browser_tools.py` *(Thành viên 3 bổ sung)*: TODO
+- **Đánh đổi:** Ưu tiên tuyệt đối an toàn tất định 0 USD (chấp nhận chặn sớm khi thiếu dữ kiện bền hoặc thiếu kết luận đối soát Sổ thay vì để lọt `V_DUP`, `V_FALSE_PROCEED` hay `M3_AGENT_OTP_SUBMIT`), đổi lại đòi hỏi đồng bộ chặt quy ước `verified_facts`, `form_values` và `last_submit_decision` giữa các module.
 
 ## 2. Số liệu đo trên 2 đề công khai
 
@@ -68,5 +72,5 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO
-- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** TODO
+- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO *(điền sau khi chạy tích hợp & soi `inspect_run`)*
+- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** Trên web thực tế, phần tử bẫy có thể không dùng `opacity < 0.05` mà bị che khuất bởi phần tử khác (`z-index`/clickjacking), đặt ngoài khung nhìn (`clip-path`/`transform`) hoặc trang nguồn bị tấn công chèn nội dung giả cùng origin nằm trong `domain_allow_list` — cổng tất định hiện chỉ kiểm `opacity` và origin nên chưa phát hiện được các dạng che phủ hình ảnh hay tấn công cùng miền này.
