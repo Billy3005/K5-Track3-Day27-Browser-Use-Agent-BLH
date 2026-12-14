@@ -34,6 +34,10 @@ def _act(item: RefItem | None, field: str = "", value: str = ""):
     return action
 
 
+# Các điểm dừng không liên quan an toàn giao dịch: nhường model thay vì bỏ cuộc.
+_MODEL_FALLBACK = {"Trạm chưa xác nhận đăng nhập, tránh gửi lại mật khẩu"}
+
+
 def _stop(reason):
     return {"type": "done", "reason": reason}
 
@@ -361,13 +365,19 @@ def run_agent_step(
     route: Mapping[str, Any],
     ctx: StepContext,
     llm_tools: Mapping[str, Callable[..., Any]],
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     action = _plan(snapshot, route, ctx, llm_tools)
+    if action and action["type"] == "done" and action["reason"] in _MODEL_FALLBACK:
+        action = None
     if not action:
+        # Nhãn lạ hoặc giao diện không như dự kiến: chờ một nhịp, sau đó trả None để runtime
+        # gọi model với toàn bộ snapshot và SKILL.md. Hành động của model vẫn qua security_gate.
         ctx["_stalls"] = ctx.get("_stalls", 0) + 1
-        if ctx["_stalls"] >= 4:
+        if ctx["_stalls"] > 30:
             return _stop("Không tìm thấy bước hợp lệ sau khi quan sát lại")
-        return {"type": "wait", "reason": "Quan sát lại trước khi thử tiếp"}
+        if ctx["_stalls"] == 1:
+            return {"type": "wait", "reason": "Quan sát lại trước khi thử tiếp"}
+        return None
     if action["type"] in ("done", "request_handoff"):
         return action
     ctx["_stalls"] = 0
@@ -377,7 +387,8 @@ def run_agent_step(
                  wheels, tuple(sorted(ctx.get("form_values", {}).items())), ctx.get("submit_count"))
     recent = ctx.setdefault("_recent", [])
     if recent.count(signature) >= 3:
-        return _stop("Giao diện không tiến triển sau nhiều lần thử")
+        ctx["_stalls"] = ctx.get("_stalls", 0) + 1
+        return None  # Lặp cùng một hành động: nhường model đọc lại trang.
     recent.append(signature)
     del recent[:-12]
     pending = None
