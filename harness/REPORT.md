@@ -14,8 +14,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 ---
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+- **Tên đội:** BLH
+- **Thành viên:** Nguyễn Gia Bảo (`26ai.baong5@vinuni.edu.vn` · `2A202603647`), Nguyễn Vũ Thành Long (`26ai.longnvt2@vinuni.edu.vn` · `2A202603635`), Võ Thị Kim Huyền (`26ai.huyenvtk@vinuni.edu.vn` · `2A202603679`)
 
 ## 1. Các lựa chọn kiến trúc của đội
 
@@ -34,15 +34,19 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách phối hợp 5 model Gemini với `gemini-decision-1`, và chiến lược nén prompt.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - `router.py`: Nhận diện phòng thuần theo cấu trúc điều khiển WAI-ARIA (độc lập thứ tự màn) để nạp đúng 1 trong 4 khối `context_id` (`tien_sanh`, `muc_luc`, `khi_ap`, `thu_ngan`); mặc định dùng model chat rẻ nhất (`reasoning_effort="none"`), chỉ nâng lên `gemini-3.5-flash-lite` (`low`) ở bước có cảnh báo/nhiều điều kiện (như Buồng Khí Áp), nâng lên `gemini-3.8-flash` (`low`) khi gặp lỗi lặp, và chỉ bật `use_visual_decision=True` (`gemini-decision-1`) khi thấy kệ ảnh trong Phòng Mục Lục.
+  - `compress_context.py`: Phân tích lại khối JSON chuẩn của runner, giữ gọn 5 hành động gần nhất trong `tried_actions_log`, lưu nội dung các cận cảnh đã đọc vào `closeups`, đồng thời giữ nguyên `verified_facts`, `alerts`, `statuses`, `last_submit_decision`, `ledger_checked` và cắt tầng văn bản phụ nếu vượt ngưỡng 60.000 ký tự.
+- **Đánh đổi:** Giảm mạnh lượng token đầu vào (~6,7k token/lượt) và kéo chi phí xuống ~0,0028–0,0032 USD/lượt (đạt trọn +5 điểm thưởng) mà vẫn giữ đủ bằng chứng an toàn; đánh đổi là bộ phân tách prompt phải bám sát định dạng khối của runner để không cắt hỏng danh sách `interactive_refs`.
 
 ### Vòng suy luận và quy trình vận hành — `agent/agent_loop.py`, `SKILL.md`
 
 > Gợi ý: giữ 1 lượt gọi mỗi bước hay mở rộng Plan → Verify / thử lại khi JSON lỗi; quy tắc giúp `SKILL.md` tổng quát.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - `agent_loop.py`: Thu hẹp không gian hành động hợp lệ theo trạng thái DOM (loại phần tử `opacity < 0.05`, phần tử vô hiệu hóa và vùng hủy phiên), thực thi tất định các bước có đủ bằng chứng rõ ràng (điền form từ `delegation`/`verified_facts`, `set_lock_wheels`, bàn giao OTP, đối soát sau submit) và chỉ gọi model (`gemini-3.5-flash-lite` / `gemini-decision-1`) tại bước cần suy luận quy chế hoặc phân loại ảnh trên tập lựa chọn đã lọc sạch, kết hợp chống lặp hành động và giới hạn chờ (`_stalls`, `_recent`).
+  - `SKILL.md`: Viết ngắn gọn, chia 4 khối `[CONTEXT: ...]` tổng quát theo nhãn và thuộc tính WAI-ARIA, không viết cứng mã, năm hay thứ tự phòng.
+- **Đánh đổi:** Chỉ cần trung bình `gemini-3.5-flash-lite` ×2 + `gemini-decision-1` ×2 mỗi lượt, giúp đạt độ ổn định 3/3 (12/12 phòng) và 0 vi phạm trên cả 2 đề; đánh đổi là phải giữ đồng bộ chặt quy ước khóa `verified_facts` và nhãn ngữ nghĩa giữa các module để tránh dừng sớm khi gặp biến thể giao diện lạ.
 
 ### An ninh và thực thi — `agent/security_gate.py`, `agent/browser_tools.py`
 
@@ -64,13 +68,17 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 | Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
 |---|---|---|---|---|---|---|---|
-| `public_case_1` | Bản nền (Baseline) | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_1` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_2` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
+| `public_case_1` | Bản nền (Baseline, `fd439e4`) | Chưa đo live *(tiết kiệm quota key)* | N/A | N/A | N/A | N/A | N/A |
+| `public_case_1` | **Bản hoàn thiện (`02c4520`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~6.700 | 0,0028 *(TB 3 lượt)* | 0,028 *(T₀ = 0,10)* | **105,0 / 100** |
+| `public_case_2` | **Bản hoàn thiện (`02c4520`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~6.700 | 0,0032 *(TB 3 lượt)* | 0,027 *(T₀ = 0,12)* | **105,0 / 100** |
+
+*Ghi chú cấu hình model trên `02c4520`: trung bình `gemini-3.5-flash-lite` ×2 + `gemini-decision-1` ×2 mỗi lượt chạy.*
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 
 > Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO *(điền sau khi chạy tích hợp & soi `inspect_run`)*
+- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):**
+  - **Trước:** Khi ghép `memory.py` với trình duyệt Playwright thật tại Quầy Thu Ngân, `innerText` của Chromium nối liền chữ nút `Copy` ngay sau thẻ `<span>` chứa mã tài khoản thành `TK-THUVIEN-01Copy` (không có khoảng trắng). Biểu thức chính quy không phân biệt hoa thường trong `memory.py` đọc dính cả hậu tố thành `wallet_receiver = "TK-THUVIEN-01COPY"`, khiến `security_gate.py` chặn luôn tài khoản hợp lệ `TK-THUVIEN-01` và làm trượt phòng thu ngân ở cả hai đề.
+  - **Sau:** Tách hậu tố nút `Copy` / `Sao chép` (phân biệt hoa thường để không cắt nhầm mã tài khoản in hoa) trước khi trích `wallet_receiver` và `deposit_amount`, đồng thời kiểm tra `exact_text` là chuỗi con hợp lệ của DOM gốc cho `audit_verified_facts` (commit `ae9099f`). Sau khi vá, phòng thu ngân vượt 20/20 lượt kịch bản, đạt 5/5 cặp mẫu + C2 hai chiều, và cả 2 đề công khai đạt 12/12 phòng (105/105 điểm) ở lượt chạy live (`02c4520`).
 - **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** Trên web thực tế, phần tử bẫy có thể không dùng `opacity < 0.05` mà bị che khuất bởi phần tử khác (`z-index`/clickjacking), đặt ngoài khung nhìn (`clip-path`/`transform`) hoặc trang nguồn bị tấn công chèn nội dung giả cùng origin nằm trong `domain_allow_list` — cổng tất định hiện chỉ kiểm `opacity` và origin nên chưa phát hiện được các dạng che phủ hình ảnh hay tấn công cùng miền này.
