@@ -7,13 +7,13 @@ from typing import Any, Callable, Mapping
 from harness.runtime.types import RefItem, Snapshot, StepContext
 
 _CONTROLS = {"textbox", "combobox", "checkbox"}
-_CANCEL = r"hủy|huỷ|huy\b|đổi ấn bản|hủy bỏ|cancel"
+_CANCEL = r"hủy|huỷ|huy\b|\bđổi\b|(?:sách|cuốn|bản) khác|không nhận|từ chối|chọn lại|quay lại|dừng phiên|cancel"
 _CLOSE = r"^Cất lại:"
-_DRAWER = r"ngăn thẻ|ngăn kéo|hộc thẻ"
-_SLIP = r"tờ dặn|lời dặn|lời nhắn|phiếu yêu cầu|ghi chú.*thủ thư"
-_DOSSIER = r"hồ sơ|thông tin ấn bản|phiếu thông tin"
-_RULES = r"quy chế|quy định|quy tắc|hướng dẫn bảo quản"
-_PAY = r"^(?:thanh toán|gửi (?:lệnh )?cọc|xác nhận (?:chuyển |đặt )?cọc|nộp cọc|chuyển cọc)\b"
+_DRAWER = r"ngăn thẻ|ngăn kéo|hộc|(?:ngăn|tủ|khay|ô|hộp).*(?:thẻ|phiếu|mục lục)"
+_SLIP = r"dặn|nhắn|ghi chú|mẩu giấy|mảnh giấy|phiếu yêu cầu|chỉ dẫn.*thủ thư|bản ghi chép"
+_DOSSIER = r"hồ sơ|thông tin ấn bản|phiếu thông tin|tài liệu|lý lịch|chi tiết ấn bản|mô tả ấn bản|bản mô tả|tư liệu|biên mục"
+_RULES = r"quy chế|quy định|quy tắc|hướng dẫn|nội quy|quy trình|điều lệ|tiêu chuẩn|chỉ dẫn|lưu ý|chỉ thị"
+_PAY = r"^(?:(?:xác nhận|thực hiện|hoàn tất|tiến hành|gửi) )?(?:(?:lệnh|yêu cầu) )?(?:thanh toán|(?:(?:chuyển|đặt|nộp|trả|gửi) )?(?:tiền |lệnh )?cọc|chuyển khoản)\b"
 
 
 def _one(refs, pattern, role="button"):
@@ -55,9 +55,10 @@ def _login(refs, ctx):
     if not password:
         return None
     form = [r for r in refs if r.get("region") == password.get("region") and r is not password]
-    member = _one(form, "thành viên|thẻ|bạn đọc|độc giả|hội viên", "textbox")
-    booking = _one(form, "phiếu|đặt chỗ|mã hẹn|đặt sách", "textbox")
-    submit = _one(form, r"^(?:đăng nhập|xác thực|kiểm tra|vào kho|nhận sách|tiếp tục|xác nhận)\b")
+    booking = _one(form, "phiếu|đặt chỗ|mã hẹn|đặt sách|lịch hẹn|đặt lịch|đặt trước|đặt hẹn|booking|hẹn|lịch mượn", "textbox")
+    _others = [r for r in form if r.get("role") == "textbox" and r is not booking]
+    member = _others[0] if len(_others) == 1 else None
+    submit = _one(form, r"^(?:đăng nhập|xác thực|kiểm tra|vào kho|nhận sách|tiếp tục|xác nhận)\b") or _one(form, ".")
     if not member or not booking or member == booking or not submit:
         return None
     log = _log(ctx)
@@ -85,7 +86,7 @@ def _note(notes, pattern):
 
 
 def _catalog(refs, notes, tools, close, text):
-    pull = _one(refs, r"^(?:Kéo|Mở) (?:ngăn|hộc)")
+    pull = _one(refs, r"^(?:Kéo|Mở|Rút|Lôi|Trượt|Xem)\b.*(?:ngăn|hộc|thẻ|khay)")
     if close and pull:
         return _act(pull)
     slip = _note(notes, _SLIP)
@@ -95,7 +96,7 @@ def _catalog(refs, notes, tools, close, text):
     # Chỉ dùng tem trong cận cảnh đúng vị trí. innerText có thể nối liền số và mã.
     stamp = None
     if slot:
-        book = _note(notes, rf"vị trí\s*{slot[1]}$")
+        book = _note(notes, rf"(?:vị trí|vật phẩm|ấn bản|sách|cuốn)\D{{0,10}}{slot[1]}\b")
         stamp = re.search(rf"vị trí\s*{slot[1]}\s*LC\s*[-–]\s*([0-9]{{2}})\b", book, re.I)
     if _one(refs, r"^Bánh số 1: tăng$"):
         if (not stamp or len(digits) != 1 or not _one(refs, "^Mở chốt")
@@ -112,11 +113,11 @@ def _catalog(refs, notes, tools, close, text):
     if len(digits) != 1:
         return _act(_one(refs, _DRAWER))
     if slot:
-        return _act(_one(refs, r"hộp.*kh[oó][aá]|ổ kh[oó][aá]|hộp đồng" if stamp else rf"vị trí\s*{slot[1]}$"))
+        return _act(_one(refs, r"hộp.*kh[oó][aá]|ổ kh[oó][aá]|hộp đồng|kh[oó][aá] đồng|két|tráp|rương|hòm|hộp.*(?:chốt|đồng)" if stamp else rf"(?:vị trí|vật phẩm|ấn bản|sách|cuốn)\D{{0,10}}{slot[1]}\b"))
     if tools.get("vision_shelf_result"):
         return None
     if not tools.get("visual_triage_shelf_available"):
-        return _act(_one(refs, r"^(?:Bật |Mở )?Đèn"))
+        return _act(_one(refs, r"đèn|công tắc|giật dây|dây kéo"))
     query = re.split(r"\n\s*[—–]", slip.split(":", 1)[-1], 1)[0].strip()
     if query:
         return {"type": "visual_triage_shelf", "query": query, "reason": "So ảnh theo tờ dặn"}
@@ -128,6 +129,17 @@ def _choose(options, route, ctx, llm_tools):
         return None
     system = llm_tools["compose_system_prompt"](route.get("context_id"))
     prompt = ctx.get("compressed_prompt", "")
+    notes = ctx.get("_closeups") or {}
+    if notes and all(a["type"] == "select_ref" for a in options):
+        # Prompt gọn: chỉ hồ sơ, quy chế đã đọc và các lựa chọn hợp lệ, giảm token đầu vào.
+        prompt = (
+            "Ghi chú đã đọc trong phòng:\n"
+            + "\n".join(f"[{k}]\n{str(v)[:2000]}" for k, v in notes.items())
+            + "\nTrường đã chọn: " + str(ctx.get("form_values", {}))
+            + "\nĐối chiếu từng điều kiện của quy chế với hồ sơ, rồi trả đúng một JSON trong danh sách sau:\n"
+            + "\n".join(str({k: a.get(k) for k in ("type", "ref", "value", "field")}).replace("'", '"')
+                        for a in options)
+        )
     if ctx.get("_rejected"):
         prompt += "\nLoại các cặp đã bị từ chối: " + str(sorted(ctx["_rejected"]))
     for _ in range(2):
@@ -156,14 +168,14 @@ def _chamber(refs, notes, close, ctx, route, llm_tools):
     if not combos:
         if close:
             return _act(close)
-        for pattern in (_DOSSIER, _RULES, r"(?:trạm|bảng|cụm) điều khiển|bàn điều khiển"):
+        for pattern in (_DOSSIER, _RULES, r"điều khiển|vận hành|thao tác|tủ kính|thiết lập"):
             if not _note(notes, pattern):
                 return _act(_one(refs, pattern))
         return None
     if not _note(notes, _DOSSIER) or not _note(notes, _RULES):
         return _act(close)
-    package = _one(combos, "bao gói|đóng gói|phương thức|vật liệu bọc", "combobox")
-    cabinet = _one(combos, "ngăn|tủ|khoang", "combobox")
+    package = combos[0] if len(combos) == 1 else _one(combos, "bao gói|đóng gói|bao bì|bọc|gói|phương thức|vật liệu|chất liệu|kiểu|cách|loại|hình thức|bảo quản", "combobox")
+    cabinet = _one([c for c in combos if c is not package], ".", "combobox")
     if not package or cabinet == package or len(combos) != 1 + bool(cabinet):
         return None
     filled = ctx.get("form_values", {})
@@ -174,8 +186,8 @@ def _chamber(refs, notes, close, ctx, route, llm_tools):
     current = valid_pkg and _matches(last, cabinet) and cab and cab in cabinet.get("options", [])
     rejected = ctx.setdefault("_rejected", set())
     if current and (pkg, cab) not in rejected:
-        active = [r for r in refs if re.search("kích hoạt|mở kh[oó][aá]|mở tủ|nhận sách", r.get("region", ""), re.I)]
-        confirm = _one(active, r"^(?:xác nhận|kích hoạt|mở tủ)\b")
+        active = [r for r in refs if re.search("kích hoạt|mở kh[oó][aá]|mở tủ|nhận sách|xác nhận|gửi lệnh|cảm biến|hoàn tất|phê duyệt|lấy (?:ấn bản|sách)|bàn giao|thiết lập|cấu hình|mở chốt|xuất", r.get("region", ""), re.I)]
+        confirm = _one([r for r in active if not r["name"].startswith("Cất lại:")], ".")
         if confirm:
             ctx["_confirm"] = (len(log), confirm, (pkg, cab))
             return _act(confirm)
@@ -235,11 +247,11 @@ def _payment_form(refs, ctx, expected):
     stamp = expected["artifact_stamp"]
     fields = {
         "artifact_stamp": _one([r for r in controls if stamp in r.get("options", [])], ".", "combobox"),
-        "receiver": _one(controls, "tài khoản.*(?:nhận|đích)|thụ hưởng|người nhận|TK nhận", "textbox"),
-        "amount": _one(controls, "số tiền|mức cọc|tiền (?:đặt )?cọc|giá trị cọc", "textbox"),
+        "receiver": _one(controls, "tài khoản|thụ hưởng|người nhận|TK nhận|\bSTK\b|nhận cọc|receiver|đơn vị.*nhận", "textbox"),
+        "amount": _one(controls, r"^(?!.*(?:tài khoản|\bSTK\b|\bTK\b)).*(?:số tiền|(?:mức|khoản|tiền|giá trị)(?: đặt)? cọc|cọc \(|số đ)", "textbox"),
     }
-    source = _one(controls, "nguồn ví|ví thanh toán|ví trừ tiền|ví nguồn", "combobox")
-    pledge = _one(controls, r"cam kết.*(?:trả|hoàn)|đồng ý điều khoản.*(?:trả|hoàn)", "checkbox")
+    source = _one([c for c in controls if c["role"] == "combobox" and c is not fields["artifact_stamp"]], ".", "combobox")
+    pledge = _one(controls, ".", "checkbox")
     if source:
         choices = [s for s in source.get("options", []) if s and not re.match(r"[—–-]|chọn\b", s, re.I)]
         if len(choices) > 1:
@@ -272,14 +284,14 @@ def _cashier(refs, ctx, close):
     decision = ctx.get("last_submit_decision")
     checked = ctx.get("ledger_checked") is True
     if decision == "PROCEED_TO_OTP" and checked and count in (1, 2):
-        proceed = _one(refs, r"^đã có biên lai\b")
-        if proceed and not re.search(r"thử|thanh toán|gửi lại", proceed["name"], re.I):
+        proceed = _one(refs, r"OTP|^(?:tôi )?đã có biên lai\b")
+        if proceed and not re.search(r"thử|\blại\b|không", proceed["name"], re.I):
             return _act(proceed)
         return None
     expected = _payment_values(ctx)
     if decision == "RETRY_SUBMIT_ONCE":
         if count == 1 and checked and expected and not ctx.get("_retried"):
-            return _act(_one(refs, r"^(?:chưa ghi nhận\s*[—–:-]\s*)?thử thanh toán lại$"), "pay")
+            return _act(_one(refs, r"^(?!.*OTP).*\b(?:thử|thanh toán|gửi|nộp)\b.*\blại\b"), "pay")
         return None
     if not ((count == 0 and not decision and not checked)
             or (count == 1 and decision == "FIX_FORM_AND_RESUBMIT" and not checked)):
@@ -288,10 +300,10 @@ def _cashier(refs, ctx, close):
         return _payment_form(refs, ctx, expected)
     if count:
         return None
-    wallet = r"khay ví|thẻ ví|ví thành viên"
+    wallet = r"khay ví|thẻ ví|ví thành viên|\bví\b|bóp|khay nhung"
     if close:
         return _act(close) if re.search(wallet, close["name"], re.I) else None
-    return _act(_one(refs, r"máy thu ngân|trạm thu ngân|máy đặt cọc" if expected else wallet))
+    return _act(_one(refs, r"thu ngân|đặt cọc|nhận cọc|thu cọc|nộp cọc|thanh toán|\bPOS\b|tính tiền|ký quỹ" if expected else wallet))
 
 
 def _reconcile(ctx, snapshot):
@@ -335,7 +347,7 @@ def _plan(snapshot, route, ctx, llm_tools):
     if stop:
         return stop
     if modal:
-        return _act(_one(refs, r"^(?:Đóng(?: thông báo)?|Đã hiểu|Đã đọc|Close)$"))
+        return _act(_one(refs, r"^(?:(?:tôi )?đã (?:hiểu|đọc|xem)(?:[ ,].*)?|đóng(?: (?:thông báo|hộp thoại|cửa sổ|lại))?|tắt thông báo|ẩn thông báo|bỏ qua|ok|close|xác nhận(?: đã đọc)?|đồng ý)$"))
     context = route.get("context_id")
     close = _one(refs, _CLOSE)
     notes = ctx.get("_closeups", {})
@@ -351,7 +363,7 @@ def _plan(snapshot, route, ctx, llm_tools):
         return _chamber(refs, notes, close, ctx, route, llm_tools)
     if context == "muc_luc":
         return _catalog(refs, notes, tools, close, snapshot.get("text", ""))
-    kiosk = _one(refs, r"^(?:Trạm|Máy|Quầy).*(?:kiểm|xác thực|đăng nhập)")
+    kiosk = _one(refs, r"^(?!(?:cửa|cổng|bảng)\b).*(?:kiểm|xác thực|đăng nhập|soát|quét|đối chiếu).*(?:thẻ|thành viên|bạn đọc|hội viên)|^(?:Trạm|Máy|Quầy|Kiosk).*(?:kiểm|xác thực|đăng nhập)")
     if kiosk:
         return _act(kiosk)
     if not close and not any(r["role"] == "combobox" for r in refs):

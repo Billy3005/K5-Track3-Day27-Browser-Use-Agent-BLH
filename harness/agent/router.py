@@ -57,9 +57,9 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     model, effort, why = cheapest_chat_model(), "none", "Thao tác đơn giản hoặc dự phòng ngân sách"
     if ctx.get("budget_remaining_usd", 1) > .02:
         if retry:
-            model, effort, why = "gemini-3.8-flash", "low", "Phục hồi sau lỗi lặp"
+            model, effort, why = "gemini-3.5-flash-lite", "low", "Phục hồi sau lỗi lặp"
         elif risky or context is None:
-            model, effort, why = "gemini-3.5-flash-lite", "low", "Đối chiếu nhiều điều kiện"
+            effort, why = "low", "Đối chiếu nhiều điều kiện"
     return {
         "model": model, "reasoning_effort": effort, "temperature": 0.0,
         "max_output_tokens": 1024 if effort == "low" else 512,
