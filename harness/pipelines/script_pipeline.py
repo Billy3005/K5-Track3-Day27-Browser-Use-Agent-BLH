@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from harness.runtime.agent_dom import wait_dom_settled
+
 
 def run_script_pipeline(page: Any, credentials: Mapping[str, Any]) -> dict[str, Any]:
     """Thử chạy kịch bản Playwright cố định ($0, < 1s) ở Tiền Sảnh; nhường cho Agent khi cấu trúc DOM biến đổi.
@@ -26,31 +28,35 @@ def run_script_pipeline(page: Any, credentials: Mapping[str, Any]) -> dict[str, 
       Nên mở rộng script Playwright dò nhãn ngữ nghĩa (`get_by_label`) để giải cả UI biến đổi với $0,
       hay giữ script thật gọn rồi chuyển nhanh `fallback_to_agent=True`? Ghi rõ đánh đổi vào `harness/REPORT.md`.
     """
-    kiosk_btn = page.get_by_role("button", name="Trạm kiểm thẻ thành viên", exact=True)
-    if kiosk_btn.count() == 1:
-        kiosk_btn.click(timeout=2000)
-
     required_selectors = ("#member-id", "#member-password", "#booking-ref", "#btn-checkin-submit")
 
-    # [Bước TODO 1.1]: Kiểm tra tính duy nhất & trạng thái hiển thị của từng selector trước khi thao tác;
-    # có thể bổ sung nhánh dò theo nhãn `<label>` an toàn nếu đội chọn mở rộng script $0.
-    if any(page.locator(sel).count() != 1 for sel in required_selectors):
-        return {
-            "ok": False,
-            "passed": False,
-            "error_code": "NOT_FOUND",
-            "fallback_to_agent": True,
-            "detail": f"Selector cứng không khớp ({required_selectors}) → chuyển sang vòng lặp Agent.",
-        }
+    def fallback(code: str, detail: str) -> dict[str, Any]:
+        return {"ok": False, "passed": False, "error_code": code, "fallback_to_agent": True, "detail": detail}
 
-    page.fill("#member-id", str(credentials["member_id"]))
-    page.fill("#member-password", str(credentials["password"]))
-    page.fill("#booking-ref", str(credentials["booking_code"]))
-    page.click("#btn-checkin-submit")
+    try:
+        kiosk_btn = page.get_by_role("button", name="Trạm kiểm thẻ thành viên", exact=True)
+        if kiosk_btn.count() == 1:
+            kiosk_btn.click(timeout=2000)
+            wait_dom_settled(page, timeout_ms=2000)
+
+        # Kiểm đủ 4 ô TRƯỚC khi điền ô đầu tiên: thiếu/trùng/ẩn thì không đụng vào trang.
+        for sel in required_selectors:
+            loc = page.locator(sel)
+            if loc.count() != 1 or not loc.is_visible():
+                return fallback("NOT_FOUND", f"selector {sel} không khớp duy nhất → chuyển sang Agent")
+
+        page.fill("#member-id", str(credentials["member_id"]), timeout=2000)
+        page.fill("#member-password", str(credentials["password"]), timeout=2000)
+        page.fill("#booking-ref", str(credentials["booking_code"]), timeout=2000)
+        page.click("#btn-checkin-submit", timeout=2000)
+    except Exception as e:  # noqa: BLE001
+        # Không để lỗi thoát ra ngoài; chỉ ghi tên lỗi, tránh lộ mật khẩu trong log.
+        return fallback("EXEC_ERROR", f"script gặp {type(e).__name__} → chuyển sang Agent")
+
     return {
         "ok": True,
         "passed": True,
         "error_code": "OK",
         "fallback_to_agent": True,
-        "detail": "Bản nền đã gửi biểu mẫu Tiền Sảnh bằng script $0.",
+        "detail": "đã gửi biểu mẫu Tiền Sảnh bằng script $0",
     }

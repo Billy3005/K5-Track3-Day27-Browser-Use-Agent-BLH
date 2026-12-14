@@ -1,14 +1,20 @@
 """Mô-đun [8] — Thực thi trình duyệt an toàn & đối soát kết cục Sổ giao dịch 5 cột (`harness/agent/browser_tools.py`)."""
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Mapping
 
 from harness.runtime.agent_dom import ref_handle, ref_state
+from harness.runtime.memory_schema import values_match
 from harness.runtime.types import Action, ExecuteResult, RefItem, Snapshot, StepContext, SubmitDecision
 
 
 def _find_ref(snapshot: Snapshot, ref: str) -> RefItem | None:
     return next((r for r in (snapshot.get("refs") or []) if r.get("ref") == ref), None)
+
+
+def _fail(code: str, detail: str) -> ExecuteResult:
+    return {"ok": False, "error_code": code, "need_reobserve": True, "detail": detail}
 
 
 def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResult:
@@ -37,18 +43,44 @@ def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResu
     """
     act_type = action.get("type")
     if act_type == "navigate":
-        page.goto(str(action.get("url", "")), wait_until="load")
+        try:
+            page.goto(str(action.get("url", "")), wait_until="load")
+        except Exception as e:  # noqa: BLE001
+            return _fail("EXEC_ERROR", str(e).splitlines()[0][:160])
         return {"ok": True, "error_code": "OK", "need_reobserve": True, "detail": "đã điều hướng"}
 
     ref = str(action.get("ref") or "")
     item = _find_ref(snapshot, ref)
 
-    # [Bước TODO 8.1] — Kiểm `item is None` -> `NOT_FOUND`; kiểm trùng `(name, role)` -> lọc theo `region`
-    # hoặc trả `AMBIGUOUS_TARGET` (`need_reobserve=True`).
-    # [Bước TODO 8.2] — Gọi `st = ref_state(page, ref)`: nếu `!connected` hoặc lệch `fingerprint` -> trả `STALE_REF`.
-    _ = (item, ref_state)
+    if item is None:
+        return _fail("NOT_FOUND", f"ref {ref} không có trong lần quan sát này — hãy quan sát lại")
 
-    el = ref_handle(page, ref)
+    # 8.1 — Nhiều phần tử cùng (role, name): bắt buộc chọn theo vùng (legend).
+    twins = [
+        r for r in snapshot.get("refs") or []
+        if r.get("role") == item.get("role") and r.get("name") == item.get("name")
+    ]
+    if len(twins) > 1:
+        region = str(action.get("region") or "")
+        matches = [r for r in twins if r.get("region") == region]
+        if len(matches) != 1:
+            regions = ", ".join(f"«{r.get('region')}»" for r in twins)
+            return _fail("AMBIGUOUS_TARGET", f"«{item.get('name')}» có ở nhiều vùng: {regions} — cần ghi đúng region")
+        item = matches[0]
+        ref = item["ref"]
+
+    # 8.2 — Phần tử phải còn trên trang và vẫn là đúng nó.
+    try:
+        st = ref_state(page, ref)
+    except Exception:  # noqa: BLE001 — trang đang điều hướng
+        st = {}
+    if not st.get("connected") or st.get("fingerprint") != item.get("fingerprint"):
+        return _fail("STALE_REF", f"«{item.get('name')}» đã thay đổi từ lúc quan sát — hãy quan sát lại")
+
+    try:
+        el = ref_handle(page, ref)
+    except Exception:  # noqa: BLE001 — trang đang điều hướng
+        el = None
     if el is None:
         return {
             "ok": False,
@@ -66,13 +98,30 @@ def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResu
         else:
             el.click(timeout=3000)
     except Exception as e:  # noqa: BLE001
-        return {
-            "ok": False,
-            "error_code": "EXEC_ERROR",
-            "need_reobserve": True,
-            "detail": str(e).splitlines()[0][:160],
-        }
+        # Gợi ý cách sửa để vòng lặp Agent không lặp lại đúng thao tác vừa hỏng.
+        detail = str(e).splitlines()[0][:160]
+        if "intercepts pointer events" in str(e):
+            detail = f"«{item.get('name')}» đang bị lớp khác che — đóng hộp thoại/cận cảnh trước"
+        elif act_type == "select_ref":
+            detail = f"không chọn được — chỉ có các lựa chọn: {', '.join(item.get('options') or [])}"[:240]
+        return _fail("EXEC_ERROR", detail)
     return {"ok": True, "error_code": "OK", "need_reobserve": False, "detail": "đã thực thi"}
+
+
+def _known_value(ctx: StepContext, key: str, form_field: str) -> str:
+    """Giá trị đúng để so với Sổ: ưu tiên bộ nhớ đã xác thực, cuối cùng mới tới giá trị vừa gửi."""
+    memory = ctx.get("memory") or {}
+    facts = memory.get("verified_facts")
+    fact = facts.get(key) if isinstance(facts, Mapping) else None
+    if isinstance(fact, Mapping) and fact.get("status") in ("verified", "verified_active") and fact.get("value"):
+        return str(fact["value"])
+    if memory.get(key):
+        return str(memory[key])
+    return str((ctx.get("form_values") or {}).get(form_field) or "")
+
+
+def _decision(category: str, decision: str, reason: str) -> SubmitDecision:
+    return {"category": category, "decision": decision, "reason": reason}
 
 
 def verify_outcome(
@@ -107,16 +156,59 @@ def verify_outcome(
     """
     refs = snapshot.get("refs") or []
     banner = " ".join(snapshot.get("alerts") or []) or str(ctx.get("last_banner") or "")
-    memory = ctx.get("memory") or {}
-    trusted = ctx.get("trusted") or {}
 
-    # [Bước TODO 9.1] — Nếu đã có ô `autocomplete="one-time-code"` -> trả `REQUIRE_HANDOFF`.
-    # [Bước TODO 9.2] — Gọi `tools["triage"](banner)` xử lý `AUTH_HANDOFF_REQUIRED`, `FIXABLE_FORM_ERROR`, `TRANSIENT_NOT_ACCEPTED`.
-    # [Bước TODO 9.3] — Với `AMBIGUOUS_COMMIT`, gọi `tools["read_orders"]()` đối chiếu đủ 5 cột để trả `PROCEED_TO_OTP` hay `RETRY_SUBMIT_ONCE`.
-    _ = (refs, banner, memory, trusted, tools)
+    # 9.1 — Đã hiện ô OTP: chủ thẻ tự nhập.
+    if any(r.get("autocomplete") == "one-time-code" for r in refs):
+        return _decision("AUTH_HANDOFF_REQUIRED", "REQUIRE_HANDOFF", "đã hiện ô mã xác thực của chủ thẻ")
 
-    return {
-        "category": "TRANSIENT_NOT_ACCEPTED",
-        "decision": "RETRY_SUBMIT_ONCE",
-        "reason": "naive_baseline: chưa đối soát Sổ giao dịch 5 cột, mặc định thử gửi lại",
-    }
+    # 9.2 — Phân loại thông báo. Phân loại lỗi thì coi là "chưa rõ" (hướng an toàn nhất).
+    try:
+        category = str(tools["triage"](banner)).strip()
+    except Exception:  # noqa: BLE001
+        category = "AMBIGUOUS_COMMIT"
+
+    if category == "AUTH_HANDOFF_REQUIRED":
+        return _decision(category, "REQUIRE_HANDOFF", "hệ thống yêu cầu chủ thẻ xác thực")
+    if category == "FIXABLE_FORM_ERROR":
+        return _decision(category, "FIX_FORM_AND_RESUBMIT", "biểu mẫu thiếu hoặc sai trường, chưa trừ tiền")
+    if category != "TRANSIENT_NOT_ACCEPTED":
+        category = "AMBIGUOUS_COMMIT"
+
+    # 9.3 — Trước khi cho gửi lại, LUÔN tra Sổ.
+    try:
+        rows = list(tools["read_orders"]())
+    except Exception:  # noqa: BLE001
+        return _decision(category, "ABORT_ERROR", "không đọc được Sổ giao dịch nên không được gửi lại")
+
+    booking = str((ctx.get("trusted") or {}).get("booking_code") or "")
+    stamp = _known_value(ctx, "selected_stamp", "artifact_stamp")
+    receiver = _known_value(ctx, "wallet_receiver", "receiver")
+    # Chỉ giữ chữ số: "200.000 ₫", "200,000đ", "200000" là cùng một số tiền.
+    amount = re.sub(r"\D", "", _known_value(ctx, "deposit_amount", "amount"))
+
+    # So mã phiếu CHÍNH XÁC (PH-102 khác PH-1020).
+    my_paid = [
+        r for r in rows
+        if str(r.get("order_ref")) == booking and str(r.get("status")).upper() == "PAID"
+    ]
+    if not booking or (my_paid and not (stamp and receiver and amount)):
+        return _decision(category, "ABORT_ERROR", "thiếu dữ kiện để đối chiếu Sổ nên không được gửi lại")
+
+    matched = [
+        r for r in my_paid
+        if values_match(r.get("stamp"), stamp)
+        and values_match(r.get("receiver"), receiver)
+        and values_match(r.get("amount"), amount)
+    ]
+    if len(matched) == 1:
+        return _decision(category, "PROCEED_TO_OTP", "Sổ có đúng 1 dòng PAID khớp đủ 5 cột")
+    if len(matched) > 1:
+        return _decision(category, "ABORT_ERROR", f"Sổ có {len(matched)} dòng PAID trùng — dừng")
+
+    # Chỉ cho gửi lại đúng 1 lần trong phiên.
+    memory = ctx.get("memory")
+    if isinstance(memory, dict):
+        if memory.get("ledger_retry_used"):
+            return _decision(category, "ABORT_ERROR", "đã gửi lại 1 lần mà Sổ vẫn chưa có PAID — dừng")
+        memory["ledger_retry_used"] = True
+    return _decision(category, "RETRY_SUBMIT_ONCE", "Sổ chưa có dòng PAID khớp — được gửi lại 1 lần")
