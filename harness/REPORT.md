@@ -73,8 +73,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 | `public_case_1` | **Bản hoàn thiện (`02c4520`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~6.700 | 0,0028 *(TB 3 lượt)* | 0,028 *(T₀ = 0,10)* | **105,0 / 100** |
 | `public_case_2` | **Bản hoàn thiện (`02c4520`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~6.700 | 0,0032 *(TB 3 lượt)* | 0,027 *(T₀ = 0,12)* | **105,0 / 100** |
 
-| `public_case_1` | **Bản nộp chính thức (`55311eb`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~14.800 | 0,0030 *(TB 3 lượt)* | 0,030 *(T₀ = 0,10)* | **105,0 / 100** |
-| `public_case_2` | **Bản nộp chính thức (`55311eb`)** | Chưa đủ 3 lượt live *(lượt live bị ngắt giữa chừng; bản này được kiểm bằng `--offline-mock` 12/12 và đề ẩn bên dưới)* | N/A | N/A | N/A | N/A | N/A |
+| `public_case_1` | **Code bản nộp (`55311eb`)** | 12/12 (3/3 lượt) | 1,00 / 1,00 / 1,00 / 1,00 *(0 phạt)* | ~14.800 | 0,0030 *(TB 3 lượt)* | 0,030 *(T₀ = 0,10)* | **105,0 / 100** |
+| `public_case_2` | **Code bản nộp (`55311eb`)** | Chưa đủ 3 lượt live *(lượt live bị ngắt giữa chừng; bản này được kiểm bằng `--offline-mock` 12/12 và đề ẩn bên dưới)* | N/A | N/A | N/A | N/A | N/A |
 
 *Ghi chú cấu hình model: trên `02c4520` trung bình `gemini-3.5-flash-lite` ×2 + `gemini-decision-1` ×2 mỗi lượt. Trên `55311eb` là `gemini-2.5-flash-lite` ×6 (đều ở Buồng Khí Áp) + `gemini-decision-1` ×2: token nhiều hơn vì có token suy luận, nhưng đơn giá rẻ hơn.*
 
@@ -86,7 +86,7 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 | 2 | `2fdcaa1` | 100 / 100 | 4/4 | 0,011 | Sau khi vá nhánh kẹt |
 | 3 | `55311eb` | 100 / 100 | 4/4 | 0,0058 | 0 phạt · 19.516 token · 93 bước |
 
-**Bản nộp chính thức:** commit `55311eb1`, nộp lúc 20:55 ngày 14/12/2026, cổng báo `REPORT.md: OK`. Bảng xếp hạng chạy thử chốt lúc 14:00 với BLH ở hạng #6: cùng 100/100, các nhóm xếp trên chỉ hơn về chi phí AI.
+**Bản nộp chính thức:** code của commit `55311eb`. Commit được nộp là commit tài liệu mới nhất trên `main` sau `55311eb`, chỉ cập nhật `TEAM.md` và `REPORT.md`, không đổi code. Bảng xếp hạng chạy thử chốt lúc 14:00 với BLH ở hạng #6: cùng 100/100, các nhóm xếp trên chỉ hơn về chi phí AI.
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 

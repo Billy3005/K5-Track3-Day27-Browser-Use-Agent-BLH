@@ -21,7 +21,7 @@
 
 ## Kết quả cuối
 
-- **Bản nộp chính thức:** commit `55311eb1`, nộp lúc 20:55 ngày 14/12/2026 (UTC+7), cổng báo `REPORT.md: OK`.
+- **Bản nộp chính thức:** code của commit `55311eb` (agent, router, SKILL.md). Commit được nộp là commit tài liệu mới nhất trên `main` sau `55311eb`, chỉ cập nhật `TEAM.md` và `harness/REPORT.md`, không đổi code.
 - **Chạy thử đề ẩn (3/5 lượt):** 54,5 → 100 → **100/100**, 0 phạt, chi phí lượt AI $0,0058 (19.516 token, 93 bước).
 - **Đề công khai:** `public_case_1` đạt 105/105 (12/12 phòng, 3/3 lượt, $0,0030/lượt) trên code của bản nộp. Cả hai đề đạt 105/105 ở `--offline-mock`.
 - **Bảng xếp hạng chạy thử** (chốt 14:00 ngày 14/12): hạng #6, cùng 100/100 với các nhóm xếp trên, chỉ kém về chi phí AI.
